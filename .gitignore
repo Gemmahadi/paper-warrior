@@ -1,0 +1,5 @@
+.godot/
+*.log
+step*.txt
+ack*.txt
+capture.log

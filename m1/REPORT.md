@@ -49,8 +49,11 @@ Lokasi: `~/workspace/paper-warrior/m1/`
 | `scripts/enemy_view.gd` | Musuh coret-coret (kode) |
 | `scripts/fx_layer.gd` | Sapuan tebasan + angka damage melayang |
 | `driver_test.gd`, `driver_test2.gd` | Driver tes (method scene langsung — BUKAN input sintetis) |
+| `driver_m11.gd` | Driver tes M1.1 (tinta, timer-cut end-to-end, feedback, tebasan) |
 | `test_scoring_ingame.gd` | Tes scoring di dalam proyek (headless) |
 | `capture.sh`, `capture2.sh` | Penangkap screenshot ffmpeg x11grab |
+| `capture_m11.sh`, `run_m11.sh` | Penangkap + pelari tes M1.1 (tidur 0,15 dtk) |
+| `regression_ack.sh` | Penjawab ack tanpa jepret (regresi driver lama tanpa hapus PNG) |
 
 ## Cara jalanin
 
@@ -85,6 +88,113 @@ DISPLAY=:99 ~/workspace/dl/godot-4.3/Godot_v4.3-stable_linux.x86_64 --rendering-
   kepotong timer tetap jadi senjata WEAK (diuji via logika cut di kode +
   scoring; jalur cut belum diuji end-to-end dengan timer habis di layar).
 
+## M1.1 (10 Des 2026, ~01:20–02:00 WIB) — vonis Ren #2879–#2880 + kunci #2884
+
+Ren cek ulang M1 lawan spek #2871: tinta LOLOS SEBAGIAN (belum berfungsi
+sebagai pembatas), timer-cut LOLOS SEBAGIAN (belum semua weak), scoring
+v2.2 LOLOS (cuma bahasa feedback), Level 0 BELUM (di luar lingkup). M1.1
+mengerjakan 4 isi yang dikunci di #2881/#2884 — baru sesudah ini tes 5 orang.
+
+### 1) Tinta beneran membatasi (`main.gd`, `draw_canvas.gd`)
+- **Bug M1:** cek kalah-tinta di `_on_stroke_finished` ada SESUDAH weapon
+  diisi, jadi `weapon.is_empty()` selalu false — cek tidak pernah kena.
+  Tinta 0 pun pemain masih bisa gambar senjata full.
+- **Perbaikan:** tinta dipotong dulu, lalu cek kalah jalan SEBELUM weapon
+  terisi (tanpa senjata lama + tinta 0 = KALAH, senjata baru tidak jadi
+  terbentuk). Cek yang sama dipanggil tiap pemain berakhir tanpa senjata:
+  senjata patah sesudah tebas, BUANG, perisai pecah — plus jaring pengaman
+  di `_process`. Tinta 0 juga mengunci kanvas (`input_enabled=false`);
+  ketukan saat tinta 0 menampilkan "Tinta habis! Tidak bisa gambar
+  senjata baru." (sinyal baru `empty_ink_tapped`).
+- **Bukti layar:** `m1-1-tinta-habis.png` (tinta 0, senjata masih ada,
+  pesan "Tinta habis!" + TEBAS! tetap aktif) → BUANG → `m1-1-tinta-habis-kalah.png`
+  (KALAH). Kasus tepi: `m1-1-tinta-pas.png` — tinta diset persis biaya garis
+  300 px (5,86), goresan terakhir menghabiskan tinta → log
+  `INK-LOSE-CHECK ink=0.00 senjata_lama=kosong -> KALAH sebelum weapon terisi`
+  + layar KALAH "Tintamu habis — tidak bisa gambar lagi!".
+- **Catatan tuning (bukan retune diam-diam):** biaya tinta TIDAK diubah —
+  garis lurus 300 px = 5,9 dari 100, jadi pemain bisa ~17 goresan sebelum
+  tinta habis. Cek kalah praktis hanya kena kalau senjata patah/dibuang
+  saat tinta sudah 0, atau goresan terakhir menghabiskan tinta persis.
+  Kalau Ren mau tinta lebih ketat di level beneran, yang di-tune adalah
+  `INK_PER_UNIT` (25) / `INK_MAX` (100) — logika ceknya sudah benar.
+
+### 2) Timer-cut WAJIB weak, semua (`main.gd`)
+- **Perubahan:** goresan apa pun yang kepotong timer 3 dtk = weak.
+  Serang ×0,5, awet ×0,5, HP blok ×0,5; kind dipaksa "weak" walau serang
+  masih di atas ambang tebas. Pengecualian bentuk: lingkaran kepotong
+  tetap jadi perisai (supaya perisainya terbentuk), tapi HP-nya setengah —
+  "melemah"-nya diukur dari HP, bukan kind. Busur kepotong tetap bisa
+  parry, awetnya setengah.
+- **Bukti layar (timer 3 dtk dibiarkan habis sendiri — end-to-end beneran,
+  bukan debug_end_stroke):** slash panjang kepotong → serang 2,81→**1,41**,
+  kind weak, awet 100→**50** (`m1-1-cut-slash-weak.png`); busur kepotong →
+  serang 2,02→**1,01**, awet 80→**40**, charm parry tetap
+  (`m1-1-cut-arc.png`); lingkaran kepotong → HP blok 215→**107**
+  (`m1-1-cut-shield.png`). Skor akhir tetap rumus v2.2, pengali cut
+  diterapkan sesudahnya. Konstanta scoring TIDAK diubah.
+
+### 3) Feedback bedakan pendek vs goyah (`paper_warrior_scoring.gd`, `describe()` saja)
+- **Bug M1:** garis lurus PENDEK (150 px, serang 1,4, J=0) dibilang "goyah".
+- **Perbaikan:** weak + J ≥ 0,25 → "Coretan goyah…"; weak + J rendah →
+  "Terlalu pendek — garisnya lurus tapi kurang panjang. Gambar lebih
+  panjang!". Goresan kepotong timer dapat pesan sendiri
+  ("Kepotong timer — senjatanya jadi lemah!") supaya garis panjang yang
+  kepotong tidak dibilang "terlalu pendek". Rumus skor + konstanta TIDAK
+  diubah; hanya fungsi `describe()`.
+- **Bukti layar:** `m1-1-feedback-pendek.png` (garis 150 px → "Terlalu
+  pendek…", serang 1,4, awet 100) berdampingan `m1-1-feedback-goyah.png`
+  (zigzag → "Coretan goyah…", serang 0,9, awet 20).
+
+### 4) Tebasan terasa (`main.gd`, `enemy_view.gd`, `fx_layer.gd`)
+- Musuh terpental/goyang saat kena tebas: `play_hit()` → `knock_t` 1,0
+  meluruh ~0,83 dtk, offset maks 52 px + goyang ±6 px (bayangan tetap).
+  Sapuan merah 0,55 → **0,85 dtk** (`SLASH_TIME` + `slash_dur`).
+- **Bug M1 yang ketahuan saat verifikasi M1.1:** sapuan TIDAK PERNAH
+  kelihatan di layar — rumus fx `+ center + offset` mendorong sapuan
+  ~520 px ke bawah viewport (piksel merah di `slash.png` M1 = garis
+  senjata statis, bukan sapuan). Perbaikan satu baris: sapuan sekarang
+  berputar lalu terbang dari anak ke musuh.
+- **Bukti layar:** `m1-1-tebas-kena.png` — sapuan merah diagonal jelas
+  dari anak ke musuh + "-28" + HP musuh nyaris habis; musuh terukur
+  terpental ~48 px ke kanan dibanding `m1-1-tebas-sesudah.png` (analisis
+  piksel blob). `m1-1-tebas-sesudah.png` — sesudah ayunan, HP musuh 2/30.
+
+### Hasil tes M1.1 (driver baru `driver_m11.gd` + `capture_m11.sh`, 10 Des ~01:50 WIB)
+- **Parse/import bersih**: `--headless --import`, 0 SCRIPT ERROR / Parse Error.
+- **Scoring di dalam proyek TIDAK berubah**: lurus 300 px 2,81 / zigzag 0,93
+  weak / busur 2,02 + parry / lingkaran blok 149 — sama dengan v2.2.
+- **Semua 10 screenshot baru** terverifikasi dilihat langsung (bukan cuma log).
+- **Regresi M1:** driver lama `driver_test.gd` (menang/kalah) + `driver_test2.gd`
+  (blok/parry) jalan lagi sesudah edit — 0 script error; blok 215→207,
+  parry musuh 30→25, pemain tetap 100 (angka sama persis dengan M1);
+  tes menang khusus: 2 tebasan → state WIN, musuh 0, tinta 88,3.
+  Satu-satunya error di log adalah ALSA (tidak ada sound card di VM) +
+  warning xkbcomp Xvfb — sama seperti M1, bukan script error.
+- **Dua bug driver ketahuan + diperbaiki saat tes:** (1) fase 4 driver
+  membaca state LOSE basi dari fase 3 sebelum tes tepi jalan — screenshot
+  pertama `m1-1-tinta-pas.png` palsu, diulang dengan guard `acted`;
+  (2) bug sapuan off-screen di atas (ketahuan dari hitung piksel).
+- **Yang TIDAK berubah:** nama anak masih placeholder "Si Anak", tanpa
+  musik (Raka + folk akustik kertas (B) hanya kandidat teratas versi Ren,
+  putusan tetap Adi, tidak dikunci di build). Level 0 tetap BELUM —
+  M1.1 masih 1 musuh latihan; tiga musuh tiga pelajaran = milestone berikut.
+
+### Screenshot baru (`shots/m1-1-*.png`)
+
+| File | Isi |
+|---|---|
+| `m1-1-tinta-habis.png` | Tinta 0, senjata masih ada, pesan "Tinta habis!" |
+| `m1-1-tinta-habis-kalah.png` | KALAH sesudah BUANG saat tinta 0 |
+| `m1-1-tinta-pas.png` | KALAH — goresan terakhir habiskan tinta persis |
+| `m1-1-cut-slash-weak.png` | Slash kepotong → weak (serang 1,4, awet 50) |
+| `m1-1-cut-arc.png` | Busur kepotong → parry, awet 40 |
+| `m1-1-cut-shield.png` | Perisai kepotong → HP blok 107 |
+| `m1-1-feedback-pendek.png` | Garis pendek → "Terlalu pendek…" |
+| `m1-1-feedback-goyah.png` | Zigzag → "Coretan goyah…" |
+| `m1-1-tebas-kena.png` | Sapuan merah + musuh terpental ~48 px + "-28" |
+| `m1-1-tebas-sesudah.png` | Sesudah ayunan, HP musuh 2/30 |
+
 ## Screenshot (`shots/`)
 
 | File | Isi |
@@ -104,21 +214,20 @@ Catatan jujur: `slash.png` menangkap momen SETELAH sapuan (animasi sapuan
 "-14" + HP musuh turun, bukan sapuannya di tengah ayunan. Layar kalah diuji
 dengan nyawa pemain diset 5 lewat debug (bukan kalah alami dari 100).
 
-## Yang belum (di luar lingkup M1)
+## Yang belum (di luar lingkup M1 + M1.1)
 
 - Nama anak + musik (sengaja belum dikunci).
 - Bos Penghapus Raksasa, 20 level, toko, iklan, export APK.
-- Level 0 versi lengkap (3 musuh 3 pelajaran) — M1 cuma 1 musuh.
-- Uji 5 orang (gate Ren: ≥3/5 retry ≤5 dtk sesudah gagal pertama).
-- Uji goresan kepotong timer end-to-end di layar (baru di level kode).
+- Level 0 versi lengkap (3 musuh 3 pelajaran) — M1.1 cuma 1 musuh.
+- Uji 5 orang (gate Ren: ≥3/5 retry ≤5 dtk sesudah gagal pertama) —
+  urutan terkunci: sesudah M1.1 lolos cek ulang Ren.
 - Mockup Blue belum sampai (repo `Gemmahadi/paper-warrior` masih 404 saat
   M1 dibangun) — visual dibangun dari deskripsi mockup di room #2838.
 
 ## Satu hal yang paling butuh perbaikan
 
-**Umpan balik tebasan belum "terasa".** Sekarang yang membuktikan tebasan
-kena cuma angka "-14" + bar HP turun; sapuan 0,55 dtk terlalu cepat dan
-musuh cuma berkedip putih sesaat. Buat M1.1: musuh terpental/terguncang
-(knockback + goyang) saat kena tebas, dan sapuan tinta merah bertahan
-~0,3 dtk lebih lama di layar — supaya pemain LANGSUNG merasa pedangnya
-berhasil, bukan cuma baca angka.
+**SELESAI di M1.1** (lihat bagian M1.1 di atas): musuh sekarang terpental
+~48 px + goyang saat kena tebas, sapuan merah 0,85 dtk dan akhirnya
+kelihatan di layar (bug off-screen M1 diperbaiki). Yang tersisa buat
+"terasa" adalah uji 5 orang — apakah pemain ketawa/kaget pas goresan
+pertama jadi tebasan.

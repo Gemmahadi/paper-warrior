@@ -4,6 +4,8 @@ extends Control
 ## tampilkan senjata yang sudah jadi. Sinyal stroke_finished(points, cut).
 
 signal stroke_finished(points: PackedVector2Array, cut_by_timer: bool)
+# M1.1: diketuk saat tinta 0 (kanvas dikunci) — main tampilkan "Tinta habis!".
+signal empty_ink_tapped
 
 const INK_RED := Color(0.82, 0.24, 0.18)
 const INK_RED_SOFT := Color(0.82, 0.24, 0.18, 0.35)
@@ -18,6 +20,7 @@ var weapon_kind := ""                       # "slash" / "weak" / "block" / ""
 var weapon_charm := ""
 var shield_points := PackedVector2Array()   # bentuk tertutup = perisai
 var input_enabled := true
+var ink_empty := false   # M1.1: diset main tiap frame; true = tinta 0, kanvas dikunci
 
 
 func _ready() -> void:
@@ -33,7 +36,13 @@ func _process(delta: float) -> void:
 
 
 func begin_stroke(p: Vector2) -> void:
-	if not input_enabled or active:
+	# M1.1: tinta 0 = tidak bisa gambar senjata baru. Ketukan tetap
+	# dilaporkan supaya main bisa menampilkan "Tinta habis!".
+	if not input_enabled:
+		if ink_empty:
+			empty_ink_tapped.emit()
+		return
+	if active:
 		return
 	active = true
 	cur_points.clear()
@@ -104,8 +113,8 @@ func debug_end_stroke(cut: bool = false) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not input_enabled:
-		return
+	# begin_stroke sendiri yang menegakkan input_enabled + sinyal tinta
+	# habis, jadi _gui_input tidak lagi early-return di sini.
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			begin_stroke(event.position)

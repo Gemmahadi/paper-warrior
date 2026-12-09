@@ -351,18 +351,32 @@ static func score_drawing(raw_strokes: Array, reference_px: float = REFERENCE_PX
 # --- Umpan balik buat pemain (M1: gambar jelek harus terasa lucu, bukan frustrasi) ---
 # Pesan "pedang lurus" cuma kalau garisnya memang lurus (S > 0.92); coretan
 # goyah dapat pesan goyah walau serangnya di atas ambang tebas.
+# M1.1: bedakan PENDEK vs GOYAH — garis lurus pendek (J rendah) dibilang
+# "terlalu pendek", "goyah" hanya kalau J tinggi (J >= 0.25). Goresan
+# kepotong timer (result["cut"] == true, diset main.gd) dapat pesan timer
+# sendiri, supaya garis panjang yang kepotong tidak dibilang "terlalu pendek".
 static func describe(result: Dictionary) -> String:
 	var kind: String = result["kind"]
 	var attack: float = result["attack"]
 	var durability: float = result["durability"]
 	var s: float = result["straightness"]
+	var j: float = result["wobble"]
+	var cut: bool = bool(result.get("cut", false))
 	if kind == "block":
+		if cut:
+			return "Kepotong timer — perisainya lemah! HP blok %d." % int(result["block_hp"])
 		return "Bentuk tertutup! Jadi perisai — HP blok %d." % int(result["block_hp"])
 	if String(result["charm"]) == "parry":
 		return "Pedangnya melengkung... tapi bisa menangkis! (parry, daya tahan %d)" % int(durability)
+	if cut:
+		return "Kepotong timer — senjatanya jadi lemah! (serang %.1f, awet %d)" % [attack, int(durability)]
 	if kind == "slash" and s > PARRY_STRAIGHT_MAX:
 		return "Pedang lurus dan panjang — tebasan kuat! (serang %.1f, awet %d)" % [attack, int(durability)]
-	return "Coretan pendek dan goyah — senjata rapuh, tapi masih bisa dipakai. (serang %.1f, awet %d)" % [attack, int(durability)]
+	if kind == "slash":
+		return "Pedang bengkok tapi panjang — tebasan lumayan! (serang %.1f, awet %d)" % [attack, int(durability)]
+	if j >= PARRY_WOBBLE_MAX:
+		return "Coretan goyah — senjata rapuh, tapi masih bisa dipakai. (serang %.1f, awet %d)" % [attack, int(durability)]
+	return "Terlalu pendek — garisnya lurus tapi kurang panjang. Gambar lebih panjang! (serang %.1f, awet %d)" % [attack, int(durability)]
 
 
 # --- Titik contoh buat tes cepat di scene tes ---

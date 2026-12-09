@@ -15,7 +15,7 @@ const ENEMY_WINDUP := 0.6
 const ENEMY_RECOVER := 1.2
 const ENEMY_ATTACK_X := 260.0
 const ENEMY_START_X := 470.0
-const SLASH_TIME := 0.55
+const SLASH_TIME := 0.85  # M1.1: sapuan bertahan lebih lama (dulu 0.55)
 const SLASH_HIT_AT := 0.25
 
 const COL_PAPER := Color(0.961, 0.933, 0.851)
@@ -82,6 +82,7 @@ func _ready() -> void:
 	canvas.position = Vector2(0, 120)
 	canvas.size = Vector2(720, 960)
 	canvas.stroke_finished.connect(_on_stroke_finished)
+	canvas.empty_ink_tapped.connect(_on_empty_ink_tapped)
 	add_child(canvas)
 	# --- lapisan efek ---
 	fx = FXLayer.new()
@@ -373,13 +374,29 @@ func _on_stroke_finished(points: PackedVector2Array, cut: bool) -> void:
 	if state != "FIGHT":
 		return
 	var result: Dictionary = PaperWarriorScoring.score_stroke(points)
-	# Ren: goresan kepotong timer tetap dihitung WEAK, bukan nol.
+	# M1.1 (Ren #2884): SEMUA goresan kepotong timer WAJIB weak.
+	# Slash panjang kepotong jadi weak, busur/perisai kepotong ikut melemah x0,5.
 	if cut:
 		result["attack"] = float(result["attack"]) * 0.5
-		if float(result["attack"]) < PaperWarriorScoring.SLASH_ATTACK_MIN:
+		result["durability"] = float(result["durability"]) * 0.5
+		result["block_hp"] = float(result["block_hp"]) * 0.5
+		# Bentuk tertutup tetap jadi perisai (tapi HP-nya setengah — itu
+		# "melemah"-nya); selain itu kind dipaksa weak walau serangnya
+		# masih di atas ambang tebas.
+		if String(result["kind"]) != "block":
 			result["kind"] = "weak"
+		result["cut"] = true
 	# tinta dari panjang ASLI yang digambar (tinta ∝ L)
 	ink = maxf(0.0, ink - float(result["ink_cost"]))
+	# M1.1 (Ren #2884): cek kalah-tinta jalan SEBELUM weapon terisi.
+	# Di M1 cek ini ada sesudah weapon diisi, jadi weapon.is_empty() selalu
+	# false dan ceknya tidak pernah kena. Sekarang: tinta habis persis saat
+	# goresan terakhir terbentuk + tanpa senjata lama = kalah, senjata baru
+	# tidak jadi terbentuk.
+	if ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0:
+		print("INK-LOSE-CHECK ink=%.2f senjata_lama=kosong -> KALAH sebelum weapon terisi" % ink)
+		_lose("Tintamu habis — tidak bisa gambar lagi!")
+		return
 	# gambar baru menggantikan senjata lama (termasuk perisai)
 	shield_hp = 0.0
 	parry_ready = false
@@ -390,19 +407,16 @@ func _on_stroke_finished(points: PackedVector2Array, cut: bool) -> void:
 	canvas.set_weapon(points, kind, charm)
 	if kind == "block":
 		shield_hp = float(result["block_hp"])
-		_set_feedback("Bentuk tertutup! Jadi perisai — HP blok %d." % int(shield_hp), 3.5)
-	elif charm == "parry":
+	if charm == "parry":
 		parry_ready = true
-		_set_feedback(PaperWarriorScoring.describe(result), 3.5)
-	else:
-		var msg: String = PaperWarriorScoring.describe(result)
-		if cut:
-			msg += " (kepotong timer!)"
-		_set_feedback(msg, 3.5)
+	# Umpan balik: describe() sudah menangani beda pendek vs goyah (M1.1)
+	# dan pesan kepotong timer; "(kepotong timer!)" ditambahkan hanya untuk
+	# parry karena describe belum menyebut timer di kasus itu (blok sudah).
+	var msg: String = PaperWarriorScoring.describe(result)
+	if cut and charm == "parry":
+		msg += " (kepotong timer!)"
+	_set_feedback(msg, 3.5)
 	_refresh_buttons()
-	# kalah karena tinta habis dan tidak ada senjata/perisai lagi
-	if ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0:
-		_lose("Tintamu habis — tidak bisa gambar lagi!")
 
 
 func _on_tebas_pressed() -> void:
@@ -433,6 +447,8 @@ func _on_buang_pressed() -> void:
 	canvas.clear_weapon()
 	_set_feedback("Senjata dibuang. Gambar lagi!", 2.5)
 	_refresh_buttons()
+	# M1.1: buang senjata terakhir saat tinta 0 = kalah (tidak bisa gambar lagi).
+	_check_ink_lose()
 
 
 func _on_batal_pressed() -> void:
@@ -475,6 +491,10 @@ func _process(delta: float) -> void:
 	# HUD
 	ink_fill.size.x = 296.0 * clampf(ink / INK_MAX, 0.0, 1.0)
 	ink_label.text = "%d" % int(ink)
+	# M1.1: tinta 0 = tidak bisa gambar senjata baru (kanvas dikunci).
+	# Senjata yang sudah ada tetap bisa dipakai (tebas tidak butuh tinta).
+	canvas.input_enabled = state == "FIGHT" and ink > 0.01
+	canvas.ink_empty = ink <= 0.01
 	if canvas.active:
 		timer_label.text = "%.1f" % maxf(canvas.stroke_time_left, 0.0)
 		timer_label.add_theme_color_override("font_color", COL_INK if canvas.stroke_time_left < 1.0 else COL_DARK)
@@ -502,6 +522,15 @@ func _process(delta: float) -> void:
 			if win_pending:
 				win_pending = false
 				_win()
+			# M1.1: senjata patah saat tinta 0 = kalah (cek sesudah menang,
+			# supaya tebasan yang membunuh musuh tetap menang).
+			_check_ink_lose()
+		return
+	# M1.1: tinta habis + tanpa senjata/perisai = kalah (jaring pengaman;
+	# jalur utamanya di _on_stroke_finished / pecah senjata / BUANG /
+	# pecah perisai). Tidak jalan saat sedang menggambar/tebas.
+	if ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0 and not canvas.active:
+		_lose("Tintamu habis — tidak bisa gambar lagi!")
 		return
 	# --- dunia beku saat menggambar ---
 	if canvas.active:
@@ -535,6 +564,7 @@ func _apply_slash_hit() -> void:
 	enemy_hp = maxf(0.0, enemy_hp - float(dmg))
 	enemy.hp = enemy_hp
 	enemy.flash = 1.0
+	enemy.play_hit()  # M1.1: musuh terpental/goyang saat kena tebas
 	fx.add_floater(Vector2(enemy.position.x + 50, enemy.position.y + 60), "-%d" % dmg, COL_INK)
 	weapon["durability"] = float(weapon["durability"]) - SLASH_DURABILITY_COST
 	if float(weapon["durability"]) <= 0.0:
@@ -554,6 +584,8 @@ func _enemy_hit() -> void:
 		if shield_hp <= 0.0:
 			weapon = {}
 			canvas.clear_weapon()
+			# M1.1: perisai pecah saat tinta 0 = kalah.
+			_check_ink_lose()
 		return
 	if parry_ready and String(weapon.get("charm", "")) == "parry":
 		parry_ready = false
@@ -572,6 +604,19 @@ func _enemy_hit() -> void:
 	fx.add_floater(Vector2(110, 640), "-%d" % int(dmg), COL_INK)
 	if player_hp <= 0.0:
 		_lose("Coretan itu mengalahkanmu — gambar pedang yang lebih bagus!")
+
+
+# M1.1: tinta habis + tanpa senjata/perisai = kalah. Dipanggil setiap kali
+# pemain berakhir tanpa senjata (goresan selesai, senjata patah, BUANG,
+# perisai pecah) + jaring pengaman di _process.
+func _check_ink_lose() -> void:
+	if state == "FIGHT" and ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0:
+		_lose("Tintamu habis — tidak bisa gambar lagi!")
+
+
+# M1.1: pemain mengetuk kanvas saat tinta 0 (kanvas dikunci).
+func _on_empty_ink_tapped() -> void:
+	_set_feedback("Tinta habis! Tidak bisa gambar senjata baru.", 2.5)
 
 
 # --- bantuan debug buat driver tes (tanpa event input sintetis) ---

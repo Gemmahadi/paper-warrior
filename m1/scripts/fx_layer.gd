@@ -8,7 +8,7 @@ const GOLD := Color(0.96, 0.78, 0.32)
 
 var slash_active := false
 var slash_t := 0.0
-var slash_dur := 0.55
+var slash_dur := 0.85  # M1.1: sapuan bertahan lebih lama (dulu 0.55)
 var slash_points := PackedVector2Array()
 var slash_from := Vector2.ZERO
 var slash_to := Vector2.ZERO
@@ -56,8 +56,12 @@ func _draw() -> void:
 		var angle := -0.9 + ease * 1.8
 		var pts := PackedVector2Array()
 		var center := _centroid(slash_points)
+		# M1.1 FIX: dulu "+ center + offset" — offset sudah posisi global
+		# (boy -> musuh), jadi + center mendorong sapuan ~520px ke bawah
+		# layar (tidak pernah kelihatan di M1). Sekarang pedang berputar
+		# di tempat lalu terbang dari anak ke musuh.
 		for p in slash_points:
-			pts.append((p - center).rotated(angle) + center + offset)
+			pts.append((p - center).rotated(angle) + offset)
 		draw_polyline(pts, Color(1, 1, 1, 0.5 * (1.0 - k)), 20.0, true)
 		draw_polyline(pts, INK_RED, 10.0, true)
 		for p in pts:

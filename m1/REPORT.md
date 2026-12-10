@@ -359,6 +359,42 @@ menyerang/blok/parry, kalah hanya lewat HP 0.
   lama di balik/di sekitar panel — area feedback (atas, y≈128) bersih.
   Screenshot lama `m1-1c-mati-hp0-kalah.png` tetap arsip, tidak ditimpa.
 
+### APK tes M1.1c (10 Des 2026, ~07:46 WIB) — APK PERTAMA Paper Warrior
+- **File:** `~/workspace/your_files/PaperWarrior-M1.1c-test.apk` — **80.111.301 B**,
+  sha256 `faeeab02ba7fa4e7f3c13a767429fe9dca998d2e9e19bb628fbca5ca21dc44d6`.
+  Package `com.gemma.paperwarrior`, versionCode 1, versionName 1.0, label
+  "Paper Warrior". Debug-signed (sertifikat `CN=Android Debug`).
+- **Verifikasi (`aapt dump badging` + `apksigner verify` + `unzip -t`):**
+  portrait (`screenOrientation=1`, `uses-feature android.hardware.screen.portrait`),
+  targetSdk 36 / minSdk 24, launcher alias `GodotAppLauncher` (MAIN + LAUNCHER)
+  ada, zip integrity OK, semua script ter-compile jadi `.gdc` di `assets/`
+  (`main.gdc`, `boy_view.gdc`, dll.). Driver tes + shots + `.sh` TERKECUALI
+  dari APK (exclude_filter) — tidak ada `driver_*.gd` / `test_*.gd` di dalam.
+- **Cara export:** Godot **4.7.2** + template 4.7.2 (proyek 4.3 — pola MasakMama),
+  Gradle build (`use_gradle_build=true`, `export_format=0` APK, arm64-v8a saja),
+  `--export-debug "Android"` via `export-apk-m11c.sh` (regen proxy props +
+  import ulang CA Hatch + export dalam SATU exec; preset `export_presets.cfg`,
+  template `android/build/` dari `android_source.zip`, `.build_version`
+  `4.7.2.stable`, `.gdignore` dipasang). `project.godot` sudah bawa
+  `rendering/textures/vram_compression/import_etc2_astc=true` di `[rendering]`.
+- **Kegagalan pertama + perbaikan (SATU penyebab, percobaan ke-2 lolos):**
+  export ke-1 selesai dengan APK 80 MB tapi log berisi `SCRIPT ERROR: Parse
+  Error` — `draw_ellipse()` di `scripts/boy_view.gd:124` bentrok dengan method
+  native baru `CanvasItem.draw_ellipse()` di Godot 4.7.2 (di 4.3 bersih;
+  sudah diprediksi Ren di room #2918 catatan (b): "rename dulu kalau build
+  pindah versi") sehingga `main.gd` gagal compile. Fix: rename jadi
+  `_draw_ellipse` (definisi + 3 pemanggil, pola sama dengan `enemy_view.gd`
+  yang memang sudah pakai `_draw_ellipse`) — headless `--import` sesudahnya
+  0 script error, export ke-2 bersih. **Perubahan ini BELUM di-commit** —
+  `scripts/boy_view.gd` masih modified di working tree, robo yang review +
+  commit. File export (`export_presets.cfg`, `android/`, `export-apk-m11c.sh`)
+  juga uncommitted, sengaja.
+- **Catatan:** log export masih ada `ERROR: No project icon specified`
+  (non-fatal — APK pakai ikon default Godot; ikon beneran belum dibuat) dan
+  `cannot connect to daemon at tcp:5037` (adb tidak jalan di VM, harmless).
+  APK ini **BELUM diuji jalan di HP** (tidak ada emulator/HP di VM) — tes
+  5 orang protokol #2865 adalah uji main pertama.
+
 ## Screenshot (`shots/`)
 
 | File | Isi |

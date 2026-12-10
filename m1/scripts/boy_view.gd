@@ -35,13 +35,13 @@ func _draw() -> void:
 	var bob := sin(bob_t * 2.2) * 2.0
 	var cx := 110.0
 	# bayangan di tanah
-	draw_ellipse(cx, 254, 62, 10, Color(0.5, 0.47, 0.38, 0.5))
+	_draw_ellipse(cx, 254, 62, 10, Color(0.5, 0.47, 0.38, 0.5))
 	# --- kaki ---
 	var leg_y := 250.0 + bob * 0.3
 	draw_line(Vector2(cx - 16, 200), Vector2(cx - 20, leg_y), PANTS, 13.0)
 	draw_line(Vector2(cx + 16, 200), Vector2(cx + 22, leg_y), PANTS, 13.0)
-	draw_ellipse(cx - 20, leg_y + 2, 16, 6, GRAPHITE)
-	draw_ellipse(cx + 22, leg_y + 2, 16, 6, GRAPHITE)
+	_draw_ellipse(cx - 20, leg_y + 2, 16, 6, GRAPHITE)
+	_draw_ellipse(cx + 22, leg_y + 2, 16, 6, GRAPHITE)
 	# --- badan: jaket tambalan ---
 	var body := Rect2(cx - 34, 128 + bob, 68, 76)
 	draw_rect(body, JACKET)
@@ -121,7 +121,7 @@ func _draw() -> void:
 		draw_circle(head_c, 40.0, Color(1, 0.3, 0.2, hurt_flash * 0.35))
 
 
-func draw_ellipse(c_x: float, c_y: float, rx: float, ry: float, col: Color) -> void:
+func _draw_ellipse(c_x: float, c_y: float, rx: float, ry: float, col: Color) -> void:
 	var pts := PackedVector2Array()
 	for i in range(24):
 		var a := TAU * float(i) / 24.0

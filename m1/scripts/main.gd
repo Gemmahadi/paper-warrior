@@ -478,6 +478,13 @@ func _lose(reason: String) -> void:
 	state = "LOSE"
 	lose_reason = reason
 	lose_reason_label.text = reason
+	# Nit Ren (room #2914/#2921/#2924): kosongkan feedback saat KALAH — teks
+	# lama (mis. "Senjata dibuang. Tinta habis — tidak bisa gambar baru.")
+	# masih kelihatan redup di balik panel KALAH dan bertentangan dengan alasan
+	# kalah (mati diserang monster, bukan tinta). Menutup ketiga jalur sekaligus
+	# karena semua kalah lewat _lose().
+	feedback_label.text = ""
+	feedback_t = 0.0
 	_show_state()
 
 

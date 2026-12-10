@@ -330,11 +330,34 @@ menyerang/blok/parry, kalah hanya lewat HP 0.
   kalah-tinta itu yang dihapus M1.1c; filenya dibiarkan sebagai arsip, begitu
   juga `m1-1-tinta-pas.png` (M1.1) dan driver lama `driver_m11.gd` /
   `driver_m11b.gd` (ekspektasi tinta-pas = KALAH di driver itu sudah usang;
-  driver yang hidup sekarang `driver_m11c.gd`). Nit kecil M1.1b (teks
-  "Senjata dibuang. Gambar lagi!" di balik panel KALAH) SUDAH TERATASI
-  oleh perbaikan teks di atas — teks itu sekarang cuma muncul saat tinta
-  masih ada. Layar kalah M1.1c diuji dengan nyawa pemain diset 5 lewat
-  debug (bukan kalah alami dari 100), sama seperti M1.
+  driver yang hidup sekarang `driver_m11c.gd`). Layar kalah M1.1c diuji
+  dengan nyawa pemain diset 5 lewat debug (bukan kalah alami dari 100),
+  sama seperti M1.
+
+### Nit fix Ren (room #2914/#2921/#2924) — feedback dikosongkan saat KALAH
+- **Koreksi atas klaim di atas:** perbaikan teks M1.1c ("Senjata dibuang.
+  Tinta habis — tidak bisa gambar baru.") ternyata BELUM menutup nit
+  M1.1b — teks itu sendiri masih hidup 2,5 detik, jadi saat pemain mati
+  sesudah BUANG, teksnya masih kelihatan redup di balik panel KALAH dan
+  isinya bertentangan dengan alasan kalah (mati diserang monster, bukan
+  tinta). Ren menangkapnya dari screenshot `m1-1c-mati-hp0-kalah.png`.
+- **Fix (cuma `scripts/main.gd`, fungsi `_lose()`):** `feedback_label.text
+  = ""` + `feedback_t = 0.0`. Menutup ketiga jalur sekaligus (BUANG /
+  senjata patah / perisai pecah) karena semua kalah lewat `_lose()`.
+  Logika lain, scoring, biaya tinta, dan timer-cut TIDAK diubah.
+- **Verifikasi (driver baru `driver_m11c_nit.gd` + `capture_m11c_nit.sh` /
+  `run_m11c_nit.sh`, langkah sama dengan driver M1.1c):** headless import
+  0 script error; log `M11C-EDGE cost=5.86 ink=0.00 state=FIGHT
+  weapon_empty=false kind=slash attack=2.81`; TEBAS! musuh 30→2, awet
+  100→66, state FIGHT; BUANG saat tinta 0 → `M11C-BUANG state=FIGHT`
+  (tetap tidak kalah); HP 5 → musuh serang → `M11C-DEATH state=LOSE
+  lose_reason=[Coretan itu mengalahkanmu — gambar pedang yang lebih
+  bagus!]`. Grep: `_check_ink_lose` = 0 pemakaian (tinggal komentar
+  dokumentasi penghapusan), `Tintamu habis` = 0.
+- **Screenshot baru `m1-1c-mati-hp0-kalah-nitfix.png` (dilihat langsung):**
+  panel KALAH tampil dengan pesan kalah-mati, dan TIDAK ADA teks feedback
+  lama di balik/di sekitar panel — area feedback (atas, y≈128) bersih.
+  Screenshot lama `m1-1c-mati-hp0-kalah.png` tetap arsip, tidak ditimpa.
 
 ## Screenshot (`shots/`)
 
@@ -349,6 +372,7 @@ menyerang/blok/parry, kalah hanya lewat HP 0.
 | `block.png` | Perisai lingkaran emas, HP blok 215 |
 | `block-hit.png` | Perisai menyerap pukulan |
 | `parry.png` | Busur merah + "DITANGKIS!" |
+| `m1-1c-mati-hp0-kalah-nitfix.png` | Panel KALAH sesudah nit fix Ren — feedback dikosongkan, tidak ada teks lama di balik panel |
 
 Catatan jujur: `slash.png` menangkap momen SETELAH sapuan (animasi sapuan
 0,55 dtk, jepretan 0,6 dtk sesudah langkah) — yang terlihat angka damage

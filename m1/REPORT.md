@@ -50,6 +50,8 @@ Lokasi: `~/workspace/paper-warrior/m1/`
 | `scripts/fx_layer.gd` | Sapuan tebasan + angka damage melayang |
 | `driver_test.gd`, `driver_test2.gd` | Driver tes (method scene langsung — BUKAN input sintetis) |
 | `driver_m11.gd` | Driver tes M1.1 (tinta, timer-cut end-to-end, feedback, tebasan) |
+| `driver_m11b.gd` | Driver tes M1.1b (tinta-pas: senjata tetap jadi, BUANG saat tinta 0 = KALAH) |
+| `capture_m11b.sh`, `run_m11b.sh` | Penangkap + pelari tes M1.1b (step4.txt/ack4.txt) |
 | `test_scoring_ingame.gd` | Tes scoring di dalam proyek (headless) |
 | `capture.sh`, `capture2.sh` | Penangkap screenshot ffmpeg x11grab |
 | `capture_m11.sh`, `run_m11.sh` | Penangkap + pelari tes M1.1 (tidur 0,15 dtk) |
@@ -194,6 +196,67 @@ mengerjakan 4 isi yang dikunci di #2881/#2884 — baru sesudah ini tes 5 orang.
 | `m1-1-feedback-goyah.png` | Zigzag → "Coretan goyah…" |
 | `m1-1-tebas-kena.png` | Sapuan merah + musuh terpental ~48 px + "-28" |
 | `m1-1-tebas-sesudah.png` | Sesudah ayunan, HP musuh 2/30 |
+
+## M1.1b (10 Des 2026, ~07:30 WIB) — aturan tepi tinta diganti Ren #2894–#2895
+
+Ren cek ulang M1.1: 3 poin LOLOS penuh (timer-cut, feedback, tebasan);
+tinta LOGIKA lolos tapi ATURAN TEPI diganti — goresan terakhir yang
+menghabiskan tinta persis lalu langsung KALAH sebelum senjata jadi itu
+terasa bug, bukan kalah yang adil (pemain tidak lihat pratinjau biaya
+tinta saat gambar). **Aturan final Ren: senjata terakhir TETAP JADI dan
+bisa dipakai; KALAH baru saat senjata/perisai itu hilang (patah/dibuang/
+pecah) dan tinta 0.**
+
+### Perubahan (cuma `scripts/main.gd`, 16 baris tambah / 14 hapus)
+- **Dihapus:** cek kalah di `_on_stroke_finished` yang jalan SEBELUM weapon
+  terisi (M1.1: tinta 0 + tanpa senjata lama = KALAH, senjata baru tidak
+  jadi). Sekarang goresan terakhir yang menghabiskan tinta — persis
+  maupun lebih — tetap membentuk senjata/perisai seperti biasa; cuma log
+  `INK-EDGE-M11B ink=0.00 weapon TETAP JADI (kalah ditunda sampai senjata
+  hilang)`. Kanvas tetap terkunci saat tinta 0 (`input_enabled=false`,
+  ketukan → "Tinta habis! Tidak bisa gambar senjata baru.").
+- **Audit jalur kalah (tidak ada yang lolos):** semua jalan pemain berakhir
+  tanpa senjata sudah memanggil `_check_ink_lose` — BUANG
+  (`_on_buang_pressed`), senjata patah sesudah tebas (`_process`, sesudah
+  cek menang supaya tebasan pembunuh tetap menang), perisai pecah
+  (`_enemy_hit`) — plus jaring pengaman di `_process` (tinta 0 + tanpa
+  senjata/perisai + tidak sedang menggambar/tebas). `start_fight` mereset
+  tinta ke 100 jadi bukan jalur kalah. Tidak ada jalur lain yang
+  mengosongkan `weapon`.
+- **TIDAK diubah:** konstanta scoring v2.2, biaya tinta (garis 300 px tetap
+  5,86 — tune nanti pakai data tes 5 orang, sesuai perintah Ren),
+  timer-cut, feedback, Level 0, nama anak tetap placeholder "Si Anak",
+  tanpa musik.
+
+### Hasil tes (driver baru `driver_m11b.gd` + `capture_m11b.sh` / `run_m11b.sh`)
+- **Parse/import bersih**: `--headless --import`, 0 SCRIPT ERROR / Parse Error.
+- **Kasus (a) — tinta-pas, senjata tetap jadi:** tinta diset persis biaya
+  garis 300 px (5,86) → garis digambar → log `M11B-EDGE cost=5.86 ink=0.00
+  state=FIGHT weapon_empty=false kind=slash attack=2.81`; kanvas terkunci
+  (`canvas_locked=true`, ketukan tidak memulai goresan), feedback
+  "Tinta habis! Tidak bisa gambar senjata baru.", TEBAS! aktif
+  (`tebas_disabled=false`). Tebasan dibuktikan bisa dipakai: musuh
+  30→**2** (-28), awet senjata 100→**66**, state tetap FIGHT.
+- **Kasus (b) — BUANG senjata terakhir saat tinta 0:** langsung layar
+  KALAH "Tintamu habis — tidak bisa gambar lagi!" + tombol COBA LAGI.
+- **Regresi M1 (angka sama persis):** scoring lurus 2,81 / zigzag 0,93 /
+  busur 2,02 + parry / blok 149; menang 2 tebasan → WIN, musuh 0, tinta
+  88,3; kalah (driver lama, state-gated) jalan; blok 215,3→207,3; parry
+  musuh 30→25, pemain tetap 100. Semua log 0 script error (satu-satunya
+  ERROR = ALSA tanpa sound card di VM, sama seperti M1/M1.1).
+- **Screenshot baru (dilihat langsung, bukan cuma log):**
+  `m1-1b-tinta-pas-senjata.png` (tinta 0, garis senjata merah kelihatan,
+  pesan "Tinta habis!", TEBAS! aktif, musuh masih HP penuh — dijepret
+  sebelum tebas) dan `m1-1b-tinta-pas-buang-kalah.png` (panel KALAH).
+- **Catatan jujur:** `m1-1-tinta-pas.png` dari M1.1 (KALAH langsung) SUDAH
+  TIDAK BERLAKU — perilaku itu yang diganti M1.1b; screenshotnya dibiarkan
+  sebagai arsip M1.1. Cacat kecil (sudah ada sejak M1.1, bukan dari M1.1b):
+  di layar KALAH kasus (b), teks feedback di balik panel yang diredupkan
+  masih "Senjata dibuang. Gambar lagi!" — kontradiktif dengan alasan
+  kalahnya, tapi tertutup panel + alasan KALAH-nya jelas. Perilaku
+  goresan yang biayanya MELEBIHI sisa tinta (bukan persis) tidak diuji
+  terpisah — kodenya satu jalur yang sama (cek dihapus total), jadi
+  senjatanya juga tetap jadi; kalau Ren mau itu dibedakan, itu spek baru.
 
 ## Screenshot (`shots/`)
 

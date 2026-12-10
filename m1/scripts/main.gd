@@ -388,15 +388,15 @@ func _on_stroke_finished(points: PackedVector2Array, cut: bool) -> void:
 		result["cut"] = true
 	# tinta dari panjang ASLI yang digambar (tinta ∝ L)
 	ink = maxf(0.0, ink - float(result["ink_cost"]))
-	# M1.1 (Ren #2884): cek kalah-tinta jalan SEBELUM weapon terisi.
-	# Di M1 cek ini ada sesudah weapon diisi, jadi weapon.is_empty() selalu
-	# false dan ceknya tidak pernah kena. Sekarang: tinta habis persis saat
-	# goresan terakhir terbentuk + tanpa senjata lama = kalah, senjata baru
-	# tidak jadi terbentuk.
-	if ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0:
-		print("INK-LOSE-CHECK ink=%.2f senjata_lama=kosong -> KALAH sebelum weapon terisi" % ink)
-		_lose("Tintamu habis — tidak bisa gambar lagi!")
-		return
+	# M1.1b (Ren #2894-#2895): goresan terakhir yang menghabiskan tinta
+	# persis TIDAK langsung kalah — senjata TETAP JADI dan bisa dipakai.
+	# Alasannya: pemain tidak lihat pratinjau biaya tinta saat gambar,
+	# jadi kalah di titik itu terasa bug, bukan kalah yang adil. KALAH baru
+	# saat senjata/perisai ini hilang (patah/dibuang/pecah) dan tinta 0 —
+	# itu ditutup _check_ink_lose di jalur patah/BUANG/pecah + jaring
+	# pengaman di _process. (M1.1 dulu kalah di sini sebelum weapon terisi.)
+	if ink <= 0.01:
+		print("INK-EDGE-M11B ink=0.00 weapon TETAP JADI (kalah ditunda sampai senjata hilang)")
 	# gambar baru menggantikan senjata lama (termasuk perisai)
 	shield_hp = 0.0
 	parry_ready = false
@@ -526,9 +526,10 @@ func _process(delta: float) -> void:
 			# supaya tebasan yang membunuh musuh tetap menang).
 			_check_ink_lose()
 		return
-	# M1.1: tinta habis + tanpa senjata/perisai = kalah (jaring pengaman;
-	# jalur utamanya di _on_stroke_finished / pecah senjata / BUANG /
-	# pecah perisai). Tidak jalan saat sedang menggambar/tebas.
+	# M1.1b: tinta habis + tanpa senjata/perisai = kalah (jaring pengaman;
+	# jalur utamanya di senjata patah / BUANG / pecah perisai — BUKAN lagi
+	# di goresan terakhir, yang senjatanya tetap jadi). Tidak jalan saat
+	# sedang menggambar/tebas.
 	if ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0 and not canvas.active:
 		_lose("Tintamu habis — tidak bisa gambar lagi!")
 		return
@@ -607,8 +608,9 @@ func _enemy_hit() -> void:
 
 
 # M1.1: tinta habis + tanpa senjata/perisai = kalah. Dipanggil setiap kali
-# pemain berakhir tanpa senjata (goresan selesai, senjata patah, BUANG,
-# perisai pecah) + jaring pengaman di _process.
+# pemain berakhir tanpa senjata (senjata patah, BUANG, perisai pecah) +
+# jaring pengaman di _process. M1.1b: goresan terakhir yang menghabiskan
+# tinta TIDAK memanggil ini — senjatanya tetap jadi dulu.
 func _check_ink_lose() -> void:
 	if state == "FIGHT" and ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0:
 		_lose("Tintamu habis — tidak bisa gambar lagi!")

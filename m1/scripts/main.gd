@@ -388,15 +388,11 @@ func _on_stroke_finished(points: PackedVector2Array, cut: bool) -> void:
 		result["cut"] = true
 	# tinta dari panjang ASLI yang digambar (tinta ∝ L)
 	ink = maxf(0.0, ink - float(result["ink_cost"]))
-	# M1.1b (Ren #2894-#2895): goresan terakhir yang menghabiskan tinta
-	# persis TIDAK langsung kalah — senjata TETAP JADI dan bisa dipakai.
-	# Alasannya: pemain tidak lihat pratinjau biaya tinta saat gambar,
-	# jadi kalah di titik itu terasa bug, bukan kalah yang adil. KALAH baru
-	# saat senjata/perisai ini hilang (patah/dibuang/pecah) dan tinta 0 —
-	# itu ditutup _check_ink_lose di jalur patah/BUANG/pecah + jaring
-	# pengaman di _process. (M1.1 dulu kalah di sini sebelum weapon terisi.)
-	if ink <= 0.01:
-		print("INK-EDGE-M11B ink=0.00 weapon TETAP JADI (kalah ditunda sampai senjata hilang)")
+	# M1.1c (koreksi Adi 10 Des 07:21): TIDAK ADA kalah karena tinta
+	# habis. Tinta 0 cuma mengunci kanvas (tidak bisa gambar senjata
+	# baru); senjata yang ada tetap dipakai, kalah HANYA kalau diserang
+	# monster sampai HP 0. Vonis tinta M1.1/M1.1b (kalah saat senjata
+	# hilang + tinta 0) BATAL — bukan konsep Adi.
 	# gambar baru menggantikan senjata lama (termasuk perisai)
 	shield_hp = 0.0
 	parry_ready = false
@@ -445,10 +441,13 @@ func _on_buang_pressed() -> void:
 	shield_hp = 0.0
 	parry_ready = false
 	canvas.clear_weapon()
-	_set_feedback("Senjata dibuang. Gambar lagi!", 2.5)
+	# M1.1c: BUANG saat tinta 0 TIDAK kalah (koreksi Adi) — cuma tidak
+	# bisa gambar baru. Feedback disesuaikan supaya tidak menyesatkan.
+	if ink <= 0.01:
+		_set_feedback("Senjata dibuang. Tinta habis — tidak bisa gambar baru.", 2.5)
+	else:
+		_set_feedback("Senjata dibuang. Gambar lagi!", 2.5)
 	_refresh_buttons()
-	# M1.1: buang senjata terakhir saat tinta 0 = kalah (tidak bisa gambar lagi).
-	_check_ink_lose()
 
 
 func _on_batal_pressed() -> void:
@@ -517,22 +516,19 @@ func _process(delta: float) -> void:
 				weapon_broke_pending = false
 				weapon = {}
 				canvas.clear_weapon()
-				_set_feedback("Pedangmu patah! Gambar lagi.", 3.0)
+				# M1.1c: patah saat tinta 0 TIDAK kalah (koreksi Adi);
+				# feedback disesuaikan seperti BUANG supaya tidak menyesatkan.
+				if ink <= 0.01:
+					_set_feedback("Pedangmu patah! Tinta habis — tidak bisa gambar baru.", 3.0)
+				else:
+					_set_feedback("Pedangmu patah! Gambar lagi.", 3.0)
 			_refresh_buttons()
 			if win_pending:
 				win_pending = false
 				_win()
-			# M1.1: senjata patah saat tinta 0 = kalah (cek sesudah menang,
-			# supaya tebasan yang membunuh musuh tetap menang).
-			_check_ink_lose()
 		return
-	# M1.1b: tinta habis + tanpa senjata/perisai = kalah (jaring pengaman;
-	# jalur utamanya di senjata patah / BUANG / pecah perisai — BUKAN lagi
-	# di goresan terakhir, yang senjatanya tetap jadi). Tidak jalan saat
-	# sedang menggambar/tebas.
-	if ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0 and not canvas.active:
-		_lose("Tintamu habis — tidak bisa gambar lagi!")
-		return
+	# M1.1c: jaring pengaman kalah-tinta DIHAPUS (koreksi Adi) — tinta 0 +
+	# tanpa senjata/perisai BUKAN kalah. Kalah HANYA lewat HP 0 di _enemy_hit.
 	# --- dunia beku saat menggambar ---
 	if canvas.active:
 		return
@@ -585,8 +581,7 @@ func _enemy_hit() -> void:
 		if shield_hp <= 0.0:
 			weapon = {}
 			canvas.clear_weapon()
-			# M1.1: perisai pecah saat tinta 0 = kalah.
-			_check_ink_lose()
+			# M1.1c: perisai pecah saat tinta 0 TIDAK kalah (koreksi Adi).
 		return
 	if parry_ready and String(weapon.get("charm", "")) == "parry":
 		parry_ready = false
@@ -607,13 +602,9 @@ func _enemy_hit() -> void:
 		_lose("Coretan itu mengalahkanmu — gambar pedang yang lebih bagus!")
 
 
-# M1.1: tinta habis + tanpa senjata/perisai = kalah. Dipanggil setiap kali
-# pemain berakhir tanpa senjata (senjata patah, BUANG, perisai pecah) +
-# jaring pengaman di _process. M1.1b: goresan terakhir yang menghabiskan
-# tinta TIDAK memanggil ini — senjatanya tetap jadi dulu.
-func _check_ink_lose() -> void:
-	if state == "FIGHT" and ink <= 0.01 and weapon.is_empty() and shield_hp <= 0.0:
-		_lose("Tintamu habis — tidak bisa gambar lagi!")
+# M1.1c: _check_ink_lose() DIHAPUS TOTAL (koreksi Adi 10 Des 07:21) —
+# tidak ada lagi kalah karena tinta habis. Kalah HANYA lewat HP 0 di
+# _enemy_hit ("Coretan itu mengalahkanmu...").
 
 
 # M1.1: pemain mengetuk kanvas saat tinta 0 (kanvas dikunci).
